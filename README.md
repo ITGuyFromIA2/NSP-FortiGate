@@ -180,6 +180,48 @@ $out = New-NSPFortiGateUserConversionCli -Usernames $users -TargetType radius -S
 $out.FGT; $out.AD
 ```
 
+## Downloading firmware
+
+The firmware commands use the support portal's own API (the Downloads > Firmware
+Download page), signed in with a browser login. The portal is behind FortiCloud
+SSO, so no password is ever handled.
+
+```powershell
+# Opens Edge on its own profile; log in (first time only, usually). The window stays open so the
+# 30-minute API token can be renewed from it during long runs.
+Connect-NSPFortinetSupport
+
+# The newest patch of each branch, for the models you manage; files already there are skipped.
+Get-NSPFortinetFirmware -Version 7.2, 7.4, 7.6 -Model 40F, 60F, 100F, FWF_60F -Filter *.out |
+    Save-NSPFortinetFirmware -Destination D:\Firmware      # D:\Firmware\60F\7.6.7\FGT_60F-v7.6.7...out
+
+# Pick by hand, or browse a folder laid out differently.
+Get-NSPFortinetFirmware -Version 7.6.7 | Out-GridView -PassThru | Save-NSPFortinetFirmware -Destination D:\Firmware
+Get-NSPFortinetFirmware -Path 'FortiGate\v7.00\7.6\7.6.7\FSSO'
+
+Disconnect-NSPFortinetSupport    # closes the window; the profile keeps the SSO login
+```
+
+Every download is checked against the SHA-512 Fortinet publishes for it, and is
+discarded on a mismatch. Files already in the library are skipped by size
+without being read; add `-Verify` to hash those too.
+
+`-Model` matches the model in the file name. FortiGate images are the bare model
+(`FGT_60F-...` is `60F`); FortiWiFi and Rugged keep their prefix (`FWF_60F`,
+`FGR_60G`) so they never share a folder with the FortiGate of the same number.
+
+If Edge isn't an option, open the portal yourself, press F12 > Network, right-click
+any request to `support.fortinet.com/app/` > Copy > Copy as cURL, and run
+`Connect-NSPFortinetSupport -FromClipboard`. That token can't be renewed, so it
+is good for 30 minutes.
+
+How sign-in works: the portal's API wants an `Authorization` header holding a
+JWT that the page receives after SSO and keeps in memory; cookies alone get a
+401 (and a "sanitized" HAR export strips the header, so it doesn't show there).
+The token lasts 30 minutes; reloading the page issues a new one silently while
+the SSO session lasts (about 6 hours). Download links need no token and work
+once.
+
 ## Adding a section
 
 Every section already exports with its FortiOS setting names. For friendly

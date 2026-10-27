@@ -328,4 +328,98 @@ Assert-Equal $inv.Kind 'capture' 'Inventory kind'
 $conv = New-NSPFortiGateUserConversionCli -Usernames 'jdoe', 'LEFT' -TargetType radius -ServerName 'NPS01' -DisabledUsernames 'left' -GroupName 'G' -ExistingGroupMembers 'JDoe', 'bob' -Vdom 'root'
 Assert-Equal $conv.FGT "config vdom`r`n    edit `"root`"`r`n    config user local`r`n        edit `"jdoe`"`r`n            set type radius`r`n            set radius-server `"NPS01`"`r`n        next`r`n        edit `"LEFT`"`r`n            set status disable`r`n            set type radius`r`n            set radius-server `"NPS01`"`r`n        next`r`n    end`r`n`r`n    config user group`r`n        edit `"G`"`r`n            set member `"JDoe`" `"bob`" `"LEFT`"`r`n        next`r`n    end`r`nend" 'User conversion CLI'
 Assert-Equal ($conv.AD -match '\$Members = @\("jdoe", "LEFT"\)') $true 'User conversion AD snippet'
+# Firmware downloads (0.4.0): the token from DevTools text, and the portal tree walk against a stub API.
+$exp = [DateTimeOffset]::new(2030, 1, 2, 3, 4, 5, [TimeSpan]::Zero)
+$payload64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("{`"exp`":$($exp.ToUnixTimeSeconds()),`"uname`":`"x`"}")).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+$jwt = "eyJhbGciOiJIUzI1NiJ9.$payload64.c2ln"
+$inModule = { param($Command, $Text) & (Get-Module NSP.FortiGate) { & $args[0] -Text $args[1] } $Command $Text }
+Assert-Equal (& (Get-Module NSP.FortiGate) { ConvertFrom-NSPFortinetToken -Token $args[0] } $jwt) $exp.LocalDateTime 'Token expiry claim'
+$parsed = & $inModule 'ConvertFrom-NSPFortinetTokenText' "curl 'https://support.fortinet.com/app/x' -H 'accept: */*' -H 'authorization: $jwt' -H 'user-agent: UA/1' --data-raw '{}'"
+Assert-Equal "$($parsed.Token)|$($parsed.UserAgent)" "$jwt|UA/1" 'Token and User-Agent from cURL (bash)'
+Assert-Equal (& $inModule 'ConvertFrom-NSPFortinetTokenText' "curl ^`"https://support.fortinet.com/app/x^`" -H ^`"Authorization: $jwt^`"").Token $jwt 'Token from cURL (cmd)'
+Assert-Equal (& $inModule 'ConvertFrom-NSPFortinetTokenText' "  $jwt`r`n").Token $jwt 'Bare token'
+. (Get-Module NSP.FortiGate) {
+    function Invoke-NSPFortinetSupportApi {
+        param([string]$Path, [hashtable]$Body)
+        if ($Path -eq 'ticket/api/tk/download/checksum') { return [pscustomobject]@{ fileName = $Body.fileName; md5Code = 'unused'; shA512Code = $script:TestSha512 } }
+        if ($Path -eq 'ticket/api/tk/download/firmwareDownload') { return [pscustomobject]@{ url = $script:TestUrl } }
+        if ($Path -ne 'ticket/api/tk/download/firmwareDownloadInfo') { throw "Unexpected API $Path" }
+        $dir = { param([string[]]$Names) foreach ($n in $Names) { [pscustomobject]@{ isFile = $false; name = $n; size = $null; dateModified = '2026-06-02' } } }
+        $file = { param([string[]]$Names) foreach ($n in $Names) { [pscustomobject]@{ isFile = $true; name = $n; size = '113653'; dateModified = '2026-06-02'; displayChecksum = $true } } }
+        $data = switch ($Body.relativePath) {
+            'FortiGate' { & $dir 'Archives', 'v6.00', 'v7.00' }
+            'FortiGate\v7.00' { & $dir '7.4', '7.6' }
+            'FortiGate\v7.00\7.6' { & $dir '7.6.7', '7.6.10', 'Other' }
+            'FortiGate\v7.00\7.6\7.6.10' { & $dir 'MIB'; & $file 'FGT_60F-v7.6.10.M-build4000-FORTINET.out', 'FGT_60F_POE-v7.6.10.M-build4000-FORTINET.out', 'FWF_60F-v7.6.10.M-build4000-FORTINET.out', 'FGT_60F-v7.6.10.M-build4000-FORTINET.deb', 'Release-Notes.pdf' }
+            'FortiGate\v7.00\7.6\7.6.7' { & $file 'FGT_60F-v7.6.7.M-build3704-FORTINET.out', 'FGT_61F-v7.6.7.M-build3704-FORTINET.out' }
+            default { throw "Unexpected path $($Body.relativePath)" }
+        }
+        [pscustomobject]@{ data = @($data) }
+    }
+}
+$fw = @(Get-NSPFortinetFirmware -Version 7.6 -Model 60F -Filter *.out)
+Assert-Equal $fw.Count 1 'Firmware: model and filter'
+Assert-Equal $fw[0].Version '7.6.10' 'Firmware: newest patch by version, not text'
+Assert-Equal $fw[0].FilePath 'FortiGate\v7.00\7.6\7.6.10\FGT_60F-v7.6.10.M-build4000-FORTINET.out' 'Firmware: portal path'
+Assert-Equal $fw[0].SizeKB 113653 'Firmware: size'
+Assert-Equal (@(Get-NSPFortinetFirmware -Version 7.6 -Model FWF_60F).Model -join ',') 'FWF_60F' 'Firmware: FortiWiFi keeps its prefix'
+Assert-Equal (@(Get-NSPFortinetFirmware -Version 7.6 -Model 60F* -Filter *.out).Model -join ',') '60F,60F_POE' 'Firmware: model wildcard'
+Assert-Equal @(Get-NSPFortinetFirmware -Version 7.6.7).Count 2 'Firmware: exact patch'
+Assert-Equal ((@(Get-NSPFortinetFirmware -Version 7.6 -Model 60F, 61F -Filter *.out) | ForEach-Object { "$($_.Model)@$($_.Version)" }) -join ',') '60F@7.6.10,61F@7.6.7' 'Firmware: model missing from the newest patch comes from an earlier one'
+Assert-Equal @(Get-NSPFortinetFirmware -Path 'FortiGate\v7.00\7.6\7.6.10\').Count 5 'Firmware: -Path lists every file'
+foreach ($bad in '7.5', '7.6.8') {
+    $failed = $false
+    try { $null = Get-NSPFortinetFirmware -Version $bad } catch { $failed = $true }
+    Assert-Equal $failed $true "Firmware: missing $bad fails"
+}
+$library = Join-Path ([IO.Path]::GetTempPath()) "nsp-fw-$([guid]::NewGuid().ToString('N'))"
+try {
+    $existing = Join-Path $library '60F\7.6.10\FGT_60F-v7.6.10.M-build4000-FORTINET.out'
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $existing)
+    [IO.File]::WriteAllBytes($existing, [byte[]]::new(2048))
+    $fw[0].SizeKB = 2
+    $saved = Save-NSPFortinetFirmware -InputObject $fw[0] -Destination $library
+    Assert-Equal "$($saved.Status) $($saved.Path)" "Skipped $existing" 'Firmware: existing file skipped, Model\Version layout'
+
+    # Downloads: the "download link" is a local file:// URL to 2048 bytes of 0x01 (the downloads run
+    # in their own runspaces, out of reach of a stub); the published hash decides the outcome.
+    $payload = [byte[]]::new(2048); for ($i = 0; $i -lt $payload.Length; $i++) { $payload[$i] = 1 }
+    $payloadFile = Join-Path $library 'payload.bin'
+    [IO.File]::WriteAllBytes($payloadFile, $payload)
+    $sha = [Security.Cryptography.SHA512]::Create()
+    $goodHash = -join ($sha.ComputeHash($payload) | ForEach-Object { $_.ToString('x2') })
+    $sha.Dispose()
+    . (Get-Module NSP.FortiGate) {
+        $script:TestUrl = $args[0]
+        $script:NSPFortinetSupportSession = @{ Token = 'eyJ.x.y'; UserAgent = 'UA/1'; Expires = (Get-Date).AddHours(1); Port = $null }
+    } ([uri]$payloadFile).AbsoluteUri
+    $setHash = { . (Get-Module NSP.FortiGate) { $script:TestSha512 = $args[0] } $args[0] }
+
+    & $setHash $goodHash
+    $verified = Save-NSPFortinetFirmware -InputObject $fw[0] -Destination $library -Verify -WarningAction SilentlyContinue
+    Assert-Equal "$($verified.Status) $($verified.Checksum)" 'Downloaded SHA512' 'Firmware: -Verify replaces a mismatched file'
+    Assert-Equal ([IO.File]::ReadAllBytes($existing)[0]) 1 'Firmware: replaced content'
+    Assert-Equal (Save-NSPFortinetFirmware -InputObject $fw[0] -Destination $library -Verify).Status 'Verified' 'Firmware: -Verify passes a good file'
+
+    # Parallel: five files (distinct folders), three at a time, all land and verify.
+    $many = foreach ($n in 1..5) { $copy = $fw[0].PSObject.Copy(); $copy.Version = "p$n"; $copy }
+    $parallel = @(Save-NSPFortinetFirmware -InputObject $many -Destination $library -ThrottleLimit 3 -InformationAction SilentlyContinue)
+    Assert-Equal (($parallel | Sort-Object Version | ForEach-Object { "$($_.Version):$($_.Status)" }) -join ',') 'p1:Downloaded,p2:Downloaded,p3:Downloaded,p4:Downloaded,p5:Downloaded' 'Firmware: parallel downloads'
+    Assert-Equal @(Get-ChildItem -LiteralPath (Join-Path $library '60F') -Recurse -Filter '*.out').Count 6 'Firmware: parallel files in Model\Version folders'
+    Assert-Equal @(Get-ChildItem -LiteralPath $library -Recurse -Filter '*.partial').Count 0 'Firmware: no .partial left'
+
+    & $setHash ('0' * 128)
+    $bad = Save-NSPFortinetFirmware -InputObject $fw[0], $fw[0] -Destination $library -Force -ThrottleLimit 1 -WarningAction SilentlyContinue -InformationAction SilentlyContinue
+    Assert-Equal (($bad | ForEach-Object Status) -join ',') 'Failed,Failed' 'Firmware: corrupt download fails, and the next file still runs'
+    Assert-Equal ($bad[0].Error -match 'checksum') $true 'Firmware: failure reason'
+    Assert-Equal (Test-Path -LiteralPath "$existing.partial") $false 'Firmware: corrupt download discarded'
+    Assert-Equal ([IO.File]::ReadAllBytes($existing)[0]) 1 'Firmware: good copy kept on a failed download'
+
+    & $setHash 'N/A'
+    $na = Save-NSPFortinetFirmware -InputObject $fw[0] -Destination $library -Force -InformationAction SilentlyContinue
+    Assert-Equal "$($na.Status) $($na.Checksum)" 'Downloaded Size' 'Firmware: unpublished checksum (N/A) still downloads, checked by size'
+} finally {
+    Remove-Item -LiteralPath $library -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 "$($PSVersionTable.PSVersion): NSP.FortiGate smoke checks passed."

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-10-22)
+
+- Firmware downloads from the Fortinet support portal (support.fortinet.com):
+  - `Connect-NSPFortinetSupport` signs in from a browser login. It opens Edge or Chrome on a
+    dedicated profile, waits for the FortiCloud SSO login (MFA included), and picks up the API
+    token the portal page sends, from the page's network traffic over the browser's DevTools
+    port on 127.0.0.1. Tokens last 30 minutes; the window stays open and the commands renew the
+    token from it as needed, for as long as the SSO session lasts (about 6 hours).
+    `-FromClipboard` takes a DevTools "Copy as cURL" instead (30 minutes, no renewal). No
+    password is handled or stored. `Disconnect-NSPFortinetSupport` closes the window.
+  - `Get-NSPFortinetFirmware` lists a branch's newest patch (`-Version 7.6`) or an exact one
+    (`7.6.7`), filtered by model (`-Model 60F, FWF_60E`) and file name (`-Filter *.out`).
+  - `Save-NSPFortinetFirmware` downloads into `<Destination>\<Model>\<Version>`, 4 at a time
+    (`-ThrottleLimit`), with a line per file and a summary; one failed file doesn't stop the rest.
+    It checks each download against the SHA-512 Fortinet publishes before giving it its real name
+    (by size while a new patch's checksum still reads `N/A`). Files already
+    there are skipped by size without being read (a OneDrive library stays online-only);
+    `-Verify` hashes them as well and downloads any mismatch again.
+
 ## 0.3.1 (2026-10-09)
 
 - Release routine: `tools\Publish-ToGallery.ps1` now runs `Publish-NSPModule` from NSP.RepoTools, the checks every NSP module shares (including a client-reference sweep of the Git history). No change to the module itself.
