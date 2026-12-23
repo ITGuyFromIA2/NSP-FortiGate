@@ -12,7 +12,8 @@ function Export-NSPFortiGateStatusReport {
         The files are confidential: they describe the firewalls and what is wrong with them.
         Writing inside a Git repository is refused.
     .PARAMETER InventoryPath
-        The CSV list of FortiGates.
+        The CSV list of FortiGates. Default: %LOCALAPPDATA%\NSP\FortiGate\firewalls.csv, which
+        New-NSPFortiGateApiUser adds to.
     .PARAMETER OutputDirectory
         Folder for FortiGateStatus-<time>.csv and .json. Default: %LOCALAPPDATA%\NSP\FortiGate\Status.
     .PARAMETER SecretSource
@@ -29,7 +30,7 @@ function Export-NSPFortiGateStatusReport {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)][string]$InventoryPath,
+        [string]$InventoryPath = (Join-Path $env:LOCALAPPDATA 'NSP\FortiGate\firewalls.csv'),
         [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'NSP\FortiGate\Status'),
         [ValidateSet('Vault', 'EnvironmentVariable', 'File')][string]$SecretSource = 'Vault',
         [string]$Vault = 'NSP',

@@ -8,7 +8,10 @@
   - `Export-NSPFortiGateStatusReport` does that for a CSV list and writes CSV and JSON.
   - API tokens come from the NSP secret store (NSP.Bootstrap). Self-signed certificates are
     accepted only by pinned SHA-256 fingerprint. Only GET requests to a fixed list are possible.
-
+  - `New-NSPFortiGateApiUser` sets a FortiGate up for this. You sign in to its web page in a
+    temporary Edge window; it adds a read-only API administrator limited to the trusted hosts you
+    give, stores the token as an NSP secret, and adds the FortiGate to the list. Needs NSP.Toolkit
+    0.1.13 (browser sign-in).
 ## 0.4.0 (2026-10-22)
 
 - Firmware downloads from the Fortinet support portal (support.fortinet.com):

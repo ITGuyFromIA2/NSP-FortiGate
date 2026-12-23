@@ -423,5 +423,6 @@ try {
 }
 
 & (Join-Path $PSScriptRoot 'LiveStatus.ps1')
+& (Join-Path $PSScriptRoot 'ApiUser.ps1')
 
 "$($PSVersionTable.PSVersion): NSP.FortiGate smoke checks passed."

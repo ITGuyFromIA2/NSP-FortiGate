@@ -25,6 +25,7 @@
         'Save-NSPFortinetFirmware'
         'Get-NSPFortiGateStatus'
         'Export-NSPFortiGateStatusReport'
+        'New-NSPFortiGateApiUser'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

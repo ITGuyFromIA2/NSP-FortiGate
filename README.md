@@ -227,9 +227,22 @@ once.
 `Get-NSPFortiGateStatus` reads a running FortiGate over its REST API. It sends GET requests only,
 to a fixed list of monitor endpoints.
 
-On the FortiGate, create a REST API administrator (System > Administrators) with a **read-only**
-profile, and limit its trusted hosts to the computer that runs this. Store the token under a name
-of your choice with NSP.Bootstrap, then:
+Set each FortiGate up once, as the Windows user that will run the checks. `-TrustedHost` is this
+computer's address as the FortiGate sees it (your public address, when going over the Internet):
+
+```powershell
+New-NSPFortiGateApiUser -ComputerName fw.example.com -Port 8443 -TrustedHost 203.0.113.9 -Name Example
+Export-NSPFortiGateStatusReport      # checks every FortiGate set up so far
+```
+
+An Edge window opens on the FortiGate's login page. Sign in with your admin account; the password
+stays in the browser. The command then adds a **read-only** API administrator, checks what was
+saved, stores the token as an NSP secret without showing it, and closes the window. Add `-WhatIf` to
+see what it would create. SSH is not used, and management access is not changed. Multiple VDOMs are
+not supported yet.
+
+To do it by hand instead, create a REST API administrator (System > Administrators) with a read-only
+profile and trusted hosts, and store the token with `Set-NSPSecret`. Then:
 
 ```powershell
 Get-NSPFortiGateStatus -ComputerName fw.example.com -SecretName 'FGT.Example.ApiToken'
@@ -254,7 +267,8 @@ Export-NSPFortiGateStatusReport -InventoryPath .\firewalls.csv |
 `Problems` covers newer patches on the running branch, high CPU or memory, HA members out of sync,
 tunnels down, and licenses or certificates expiring within 60 days. Anything the token could not
 read is listed in `Unavailable`, so an empty `Problems` is only as good as that list is short.
-These commands have been tested against a simulated FortiGate, not yet a real one.
+Checked against a simulated FortiGate and one real one (a 60E on FortiOS 7.4). HA and VPN tunnel
+readings have only been checked against the simulated one.
 
 ## Adding a section
 
