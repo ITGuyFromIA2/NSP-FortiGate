@@ -422,4 +422,6 @@ try {
     Remove-Item -LiteralPath $library -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+& (Join-Path $PSScriptRoot 'LiveStatus.ps1')
+
 "$($PSVersionTable.PSVersion): NSP.FortiGate smoke checks passed."

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Live status over the FortiOS REST API, read-only:
+  - `Get-NSPFortiGateStatus` reads one FortiGate's firmware and newer patches, CPU, memory, HA
+    sync, licenses, certificates, VPN tunnels and interfaces, and lists what needs attention.
+  - `Export-NSPFortiGateStatusReport` does that for a CSV list and writes CSV and JSON.
+  - API tokens come from the NSP secret store (NSP.Bootstrap). Self-signed certificates are
+    accepted only by pinned SHA-256 fingerprint. Only GET requests to a fixed list are possible.
+
 ## 0.4.0 (2026-10-22)
 
 - Firmware downloads from the Fortinet support portal (support.fortinet.com):

@@ -222,6 +222,40 @@ The token lasts 30 minutes; reloading the page issues a new one silently while
 the SSO session lasts (about 6 hours). Download links need no token and work
 once.
 
+## Checking live status
+
+`Get-NSPFortiGateStatus` reads a running FortiGate over its REST API. It sends GET requests only,
+to a fixed list of monitor endpoints.
+
+On the FortiGate, create a REST API administrator (System > Administrators) with a **read-only**
+profile, and limit its trusted hosts to the computer that runs this. Store the token under a name
+of your choice with NSP.Bootstrap, then:
+
+```powershell
+Get-NSPFortiGateStatus -ComputerName fw.example.com -SecretName 'FGT.Example.ApiToken'
+```
+
+If this computer does not trust the FortiGate's certificate, the check stops before sending the
+token and shows the certificate's SHA-256 fingerprint. Compare it with the certificate on the
+FortiGate itself, then pass it as `-CertificateFingerprint`. The check cannot be turned off.
+
+For several firewalls, keep a CSV list. It holds secret names, not tokens:
+
+```text
+Name,Address,Port,SecretName,CertificateFingerprint,Vdom
+Example,fw.example.com,8443,FGT.Example.ApiToken,,
+```
+
+```powershell
+Export-NSPFortiGateStatusReport -InventoryPath .\firewalls.csv |
+    Where-Object { $_.Problems -or -not $_.Reachable } | Format-Table Name, Firmware, Problems
+```
+
+`Problems` covers newer patches on the running branch, high CPU or memory, HA members out of sync,
+tunnels down, and licenses or certificates expiring within 60 days. Anything the token could not
+read is listed in `Unavailable`, so an empty `Problems` is only as good as that list is short.
+These commands have been tested against a simulated FortiGate, not yet a real one.
+
 ## Adding a section
 
 Every section already exports with its FortiOS setting names. For friendly

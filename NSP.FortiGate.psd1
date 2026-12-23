@@ -23,6 +23,8 @@
         'Disconnect-NSPFortinetSupport'
         'Get-NSPFortinetFirmware'
         'Save-NSPFortinetFirmware'
+        'Get-NSPFortiGateStatus'
+        'Export-NSPFortiGateStatusReport'
     )
     CmdletsToExport = @()
     VariablesToExport = @()
